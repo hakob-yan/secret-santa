@@ -6,27 +6,24 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const PORT = Number(process.env.PORT) || 3000;
-const DATA_DIR = path.resolve(__dirname, process.env.DATA_DIR || './data');
-const CLIENT_DIR = process.env.CLIENT_DIR ?? './public';
-const CORS_ORIGIN = process.env.CORS_ORIGIN || '';
-const MAX_MESSAGE_LENGTH = Number(process.env.MAX_MESSAGE_LENGTH) || 2000;
+const PORT = 3000;
+const DATA_DIR = path.join(__dirname, 'data');     // one JSON file per email
+const PUBLIC_DIR = path.join(__dirname, 'public'); // client + dashboard
+const MAX_MESSAGE_LENGTH = 2000;
 
 await mkdir(DATA_DIR, { recursive: true });
 
 const app = express();
 app.use(express.json({ limit: '20kb' }));
 
-// Minimal CORS, only when CORS_ORIGIN is set (client hosted elsewhere)
-if (CORS_ORIGIN) {
-  app.use((req, res, next) => {
-    res.set('Access-Control-Allow-Origin', CORS_ORIGIN);
-    res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.set('Access-Control-Allow-Headers', 'Content-Type');
-    if (req.method === 'OPTIONS') return res.sendStatus(204);
-    next();
-  });
-}
+// CORS: accept requests from any origin
+app.use((req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 
 const cleanString = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 // No slashes allowed, so the email is safe to use as a file name
@@ -111,7 +108,7 @@ app.get('/api/messages', async (_req, res) => {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-if (CLIENT_DIR) app.use(express.static(path.resolve(__dirname, CLIENT_DIR), { extensions: ['html'] }));
+app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
 
 // Malformed JSON and other errors
 app.use((err, _req, res, _next) => {
@@ -121,5 +118,5 @@ app.use((err, _req, res, _next) => {
 app.listen(PORT, () => {
   console.log(`Secret Santa server on http://localhost:${PORT}`);
   console.log(`Saving messages to ${DATA_DIR}`);
-  if (CLIENT_DIR) console.log(`Dashboard: http://localhost:${PORT}/dashboard`);
+  console.log(`Dashboard: http://localhost:${PORT}/dashboard`);
 });
