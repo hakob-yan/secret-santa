@@ -1,6 +1,6 @@
 import express from 'express';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -93,9 +93,25 @@ app.post('/api/messages', async (req, res) => {
   res.status(201).json({ ok: true, id: entry.id });
 });
 
+// GET /api/messages -> { files: [ { file, data } ] } (raw contents of every JSON in DATA_DIR)
+// Public: used by public/dashboard.html
+app.get('/api/messages', async (_req, res) => {
+  const names = (await readdir(DATA_DIR)).filter((n) => n.endsWith('.json'));
+  const files = [];
+  for (const file of names) {
+    try {
+      files.push({ file, data: JSON.parse(await readFile(path.join(DATA_DIR, file), 'utf8')) });
+    } catch {
+      files.push({ file, error: 'Could not parse' });
+    }
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({ files });
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-if (CLIENT_DIR) app.use(express.static(path.resolve(__dirname, CLIENT_DIR)));
+if (CLIENT_DIR) app.use(express.static(path.resolve(__dirname, CLIENT_DIR), { extensions: ['html'] }));
 
 // Malformed JSON and other errors
 app.use((err, _req, res, _next) => {
@@ -105,4 +121,5 @@ app.use((err, _req, res, _next) => {
 app.listen(PORT, () => {
   console.log(`Secret Santa server on http://localhost:${PORT}`);
   console.log(`Saving messages to ${DATA_DIR}`);
+  if (CLIENT_DIR) console.log(`Dashboard: http://localhost:${PORT}/dashboard`);
 });
