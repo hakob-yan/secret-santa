@@ -7,7 +7,7 @@ import { SERVER_URL } from './write-config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const PORT = 4567;
+const PORT = Number(process.env.PORT) || 4567;
 const DATA_DIR = path.join(__dirname, 'data');     // one JSON file per email
 const PUBLIC_DIR = path.join(__dirname, 'public'); // client + dashboard
 const MAX_MESSAGE_LENGTH = 2000;
