@@ -1,0 +1,54 @@
+/* Additions for the static copy (the original app rendered these with JS) */
+[hidden] { display: none !important; }
+
+[data-lang-toggle] svg { transition: transform .2s ease; }
+[data-lang-toggle].lang-open svg { transform: rotate(180deg); }
+[data-lang-toggle].lang-open { border-radius: 1rem 1rem 0 0; }
+#footer-santa [data-lang-toggle].lang-open { border-radius: 0 0 1rem 1rem; }
+.lang-dropdown a, .lang-dropdown button { color: #fff !important; text-decoration: none; font: inherit; font-size: .875rem; }
+
+.anon-panel {
+  background: #fff;
+  border: 1px solid var(--color-secondary-200, #cfe9e7);
+  border-radius: 1rem;
+  padding: 1rem 1.25rem;
+  margin-top: .5rem;
+}
+
+.wishlist-items { display: flex; flex-direction: column; gap: .5rem; }
+.wish-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  background: #fff;
+  border-radius: 9999px;
+  padding: .5rem .5rem .5rem 1rem;
+  word-break: break-word;
+}
+.wish-remove {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  border: 0;
+  background: transparent;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  color: #6b7280;
+}
+.wish-remove:hover { background: #f3f4f6; color: #111; }
+
+/* Header snow fade-in (original: .snow-fade transition, opacity .8s) */
+.header__snow-container.snow-fade { opacity: 0; transition: opacity .8s ease-in; }
+.header__snow-container.snow-fade.is-visible { opacity: 1; }
+
+/* Anonymous message panel */
+#anon-message { display: block; border: 1px solid var(--color-secondary-400, #51b1ab); background: #fff; padding-inline: 1rem; resize: vertical; }
+#anon-message:focus { outline: none; border-color: var(--color-secondary-500, #2c8c86); }
+.anon-note { margin: .75rem 0 0; font-size: .9rem; color: var(--color-neutral-600, #525252); }
+
+/* Loading spinner inside buttons */
+.btn-spinner { width: 1.1em; height: 1.1em; margin-right: .5em; vertical-align: -0.18em; display: inline-block; }
+.btn[aria-busy="true"] { cursor: wait; opacity: .85; }

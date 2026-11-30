@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa — Messages</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6b7280; --line:#e5e7eb; --accent:#c62828; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161b; --card:#1d2027; --text:#e8eaef; --muted:#9aa1ad; --line:#2c303a; --accent:#ef5350; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 24px 8px; display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; }
+  h1 { margin:0; font-size:20px; }
+  .muted { color:var(--muted); }
+  main { padding:0 24px 32px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin:12px 0; }
+  .bar label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  input, select, button { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  input[type=search] { min-width:240px; }
+  button { cursor:pointer; }
+  .pick { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 16px; min-width:120px; }
+  .stat b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
+  .group { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:0 0 14px; overflow:hidden; }
+  .group-head { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; padding:12px 14px; border-bottom:1px solid var(--line); }
+  .group-head h2 { margin:0; font-size:16px; }
+  .group-head .wish { flex-basis:100%; }
+  .group table { border:0; border-radius:0; }
+  .count { font-size:12px; color:#fff; background:var(--accent); border-radius:999px; padding:1px 8px; font-weight:600; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; white-space:nowrap; }
+  tr:last-child td { border-bottom:0; }
+  td.msg { white-space:pre-wrap; word-break:break-word; width:100%; }
+  td.date { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .chip { display:inline-block; padding:1px 8px; margin:0 4px 4px 0; border-radius:999px; background:var(--bg); border:1px solid var(--line); font-size:12px; }
+  .empty { text-align:center; padding:40px; color:var(--muted); background:var(--card); border:1px dashed var(--line); border-radius:10px; }
+  .warn { color:var(--accent); font-size:12px; }
+  .del { color:var(--accent); background:transparent; border-color:var(--line); font-size:12px; padding:3px 10px; white-space:nowrap; }
+  .del:hover { border-color:var(--accent); }
+  .group-head .del { margin-left:auto; }
+  td.act { text-align:right; white-space:nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎅 Secret Santa — Messages</h1>
+  <span class="muted" id="updated">Loading…</span>
+</header>
+<main>
+  <div class="bar">
+    <label>&nbsp;
+      <button class="pick" id="refresh">↻ Refresh</button>
+    </label>
+    <label>Search
+      <input type="search" id="q" placeholder="Message, name, email, wish…">
+    </label>
+    <label>Email
+      <select id="email"><option value="">All</option></select>
+    </label>
+    <label>From
+      <input type="date" id="from">
+    </label>
+    <label>To
+      <input type="date" id="to">
+    </label>
+    <label>&nbsp;
+      <button id="reset">Reset filters</button>
+    </label>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><span class="muted">Messages shown</span><b id="sShown">0</b></div>
+    <div class="stat"><span class="muted">Total messages</span><b id="sTotal">0</b></div>
+    <div class="stat"><span class="muted">People (emails)</span><b id="sPeople">0</b></div>
+    <div class="stat"><span class="muted">Files loaded</span><b id="sFiles">0</b></div>
+  </div>
+  <div id="warn" class="warn"></div>
+
+  <div id="out"><div class="empty">Loading messages…</div></div>
+</main>
+
+<script src="js/config.js"></script>
+<script>
+  // API base: SERVER_URL from js/config.js (generated from .env), same origin if empty
+  var API = (window.SANTA_SERVER_URL || '') + '/api/messages';
+(function () {
+  var rows = [];           // flat list: { email, name, wish[], message, createdAt, file }
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Turn one JSON file into message rows. Supports both formats:
+  //  new: { email, name, wish, messages: [{ id, createdAt, message }] }
+  //  old: { id, createdAt, name, wish, message }
+  function toRows(data, file) {
+    if (!data || typeof data !== 'object') return [];
+    var base = { email: data.email || '', name: data.name || '', wish: Array.isArray(data.wish) ? data.wish : [], file: file };
+    if (Array.isArray(data.messages)) {
+      return data.messages.map(function (m) {
+        return Object.assign({}, base, { id: m.id || '', message: String(m.message || ''), createdAt: m.createdAt || '' });
+      });
+    }
+    if (typeof data.message === 'string') {
+      return [Object.assign({}, base, { id: '', message: data.message, createdAt: data.createdAt || '' })];
+    }
+    return [];
+  }
+
+  // Load every JSON file from the server's data folder
+  function load() {
+    $('refresh').disabled = true;
+    fetch(API, { cache: 'no-store' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (body) {
+      var bad = [];
+      rows = [].concat.apply([], body.files.map(function (f) {
+        if (f.error) { bad.push(f.file); return []; }
+        return toRows(f.data, f.file);
+      }));
+      $('sFiles').textContent = body.files.length;
+      $('warn').textContent = bad.length ? 'Could not parse: ' + bad.join(', ') : '';
+      $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      fillEmails();
+      render();
+    }).catch(function (err) {
+      $('warn').textContent = 'Could not load messages (' + err.message + ').';
+      $('updated').textContent = '';
+    }).then(function () {
+      $('refresh').disabled = false;
+    });
+  }
+
+  function fillEmails() {
+    var sel = $('email'), current = sel.value;
+    var emails = Array.from(new Set(rows.map(function (r) { return r.email || '(no email)'; }))).sort();
+    sel.innerHTML = '<option value="">All</option>';
+    emails.forEach(function (e) {
+      var n = rows.filter(function (r) { return (r.email || '(no email)') === e; }).length;
+      var o = document.createElement('option');
+      o.value = e; o.textContent = e + ' (' + n + ')';
+      sel.appendChild(o);
+    });
+    sel.value = emails.indexOf(current) >= 0 ? current : '';
+    $('sPeople').textContent = emails.filter(function (e) { return e !== '(no email)'; }).length;
+    $('sTotal').textContent = rows.length;
+  }
+
+  function filtered() {
+    var q = $('q').value.trim().toLowerCase();
+    var email = $('email').value;
+    var from = $('from').value, to = $('to').value;
+    return rows.filter(function (r) {
+      if (email && (r.email || '(no email)') !== email) return false;
+      var day = (r.createdAt || '').slice(0, 10);
+      if (from && day < from) return false;
+      if (to && day > to) return false;
+      if (q) {
+        var hay = [r.message, r.name, r.email, r.wish.join(' ')].join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  // Delete an email (id omitted) or one message, then reload
+  function remove(email, id, btn) {
+    var what = id ? 'this message' : 'ALL messages for ' + email;
+    if (!confirm('Delete ' + what + '? This cannot be undone.')) return;
+    btn.disabled = true;
+    var url = API + '/' + encodeURIComponent(email) + (id ? '/' + encodeURIComponent(id) : '');
+    fetch(url, { method: 'DELETE' }).then(function (res) {
+      if (!res.ok && res.status !== 404) throw new Error('HTTP ' + res.status);
+      load();
+    }).catch(function (err) {
+      btn.disabled = false;
+      alert('Could not delete (' + err.message + ').');
+    });
+  }
+
+  function delButton(label, email, id) {
+    var b = el('button', 'del', label);
+    b.type = 'button';
+    b.onclick = function () { remove(email, id, b); };
+    return b;
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    return isNaN(d) ? iso : d.toLocaleString();
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text; // textContent: never interpreted as HTML
+    return e;
+  }
+
+  // One card per email: header (email, name, wishlist) + its messages, newest first.
+  // Cards are ordered by their most recent message.
+  function render() {
+    var list = filtered();
+    $('sShown').textContent = list.length;
+    var out = $('out');
+    out.innerHTML = '';
+    if (!rows.length) { out.innerHTML = '<div class="empty">No messages yet.</div>'; return; }
+    if (!list.length) { out.innerHTML = '<div class="empty">No messages match the filters.</div>'; return; }
+
+    var groups = {};
+    list.forEach(function (r) {
+      var key = r.email || '(no email)';
+      var g = groups[key] || (groups[key] = { email: key, name: '', wish: [], items: [], latest: '' });
+      if (r.name) g.name = r.name;
+      if (r.wish.length) g.wish = r.wish;
+      g.items.push(r);
+      if (r.createdAt > g.latest) g.latest = r.createdAt;
+    });
+
+    Object.keys(groups).map(function (k) { return groups[k]; })
+      .sort(function (a, b) { return a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0; })
+      .forEach(function (g) {
+        var card = el('section', 'group');
+        var head = el('div', 'group-head');
+        head.appendChild(el('h2', null, g.email));
+        if (g.name) head.appendChild(el('span', 'muted', g.name));
+        head.appendChild(el('span', 'count', g.items.length + (g.items.length === 1 ? ' message' : ' messages')));
+        var wish = el('div', 'wish');
+        if (g.wish.length) {
+          wish.appendChild(el('span', 'muted', 'Wishlist: '));
+          g.wish.forEach(function (x) { wish.appendChild(el('span', 'chip', x)); });
+          head.appendChild(wish);
+        }
+        var canDelete = g.email !== '(no email)';
+        if (canDelete) head.insertBefore(delButton('Delete email', g.email), wish.parentNode ? wish : null);
+        card.appendChild(head);
+
+        var table = el('table');
+        var thead = el('thead'), hr = el('tr');
+        hr.appendChild(el('th', null, 'Date'));
+        hr.appendChild(el('th', null, 'Message'));
+        if (canDelete) hr.appendChild(el('th'));
+        thead.appendChild(hr); table.appendChild(thead);
+        var tbody = el('tbody');
+        g.items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0; })
+          .forEach(function (r) {
+            var tr = el('tr');
+            tr.appendChild(el('td', 'date', fmtDate(r.createdAt)));
+            tr.appendChild(el('td', 'msg', r.message));
+            if (canDelete) {
+              var act = el('td', 'act');
+              if (r.id) act.appendChild(delButton('Delete', g.email, r.id));
+              tr.appendChild(act);
+            }
+            tbody.appendChild(tr);
+          });
+        table.appendChild(tbody);
+        card.appendChild(table);
+        out.appendChild(card);
+      });
+  }
+
+  $('refresh').onclick = load;
+  ['q', 'email', 'from', 'to'].forEach(function (id) { $(id).addEventListener('input', render); });
+  $('reset').onclick = function () { $('q').value = ''; $('email').value = ''; $('from').value = ''; $('to').value = ''; render(); };
+
+  load();
+})();
+</script>
+</body>
+</html>
