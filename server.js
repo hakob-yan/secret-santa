@@ -1,6 +1,6 @@
 import express from 'express';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,7 +19,7 @@ app.use(express.json({ limit: '20kb' }));
 // CORS: accept requests from any origin
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.set('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -104,6 +104,41 @@ app.get('/api/messages', async (_req, res) => {
   }
   res.set('Cache-Control', 'no-store');
   res.json({ files });
+});
+
+// Resolve the data file for an email from the URL, or null if the email is not valid
+function fileForEmail(raw) {
+  const email = cleanString(raw, 254).toLowerCase();
+  return EMAIL_RE.test(email) ? path.join(DATA_DIR, `${email}.json`) : null;
+}
+
+// DELETE /api/messages/:email -> remove an email and all its messages
+app.delete('/api/messages/:email', async (req, res) => {
+  const file = fileForEmail(req.params.email);
+  if (!file) return res.status(400).json({ error: 'Invalid email.' });
+  const deleted = await withLock(file, async () => {
+    try { await unlink(file); return true; } catch (err) { if (err.code === 'ENOENT') return false; throw err; }
+  });
+  if (!deleted) return res.status(404).json({ error: 'Email not found.' });
+  res.json({ ok: true });
+});
+
+// DELETE /api/messages/:email/:id -> remove one message (the file is removed when no messages are left)
+app.delete('/api/messages/:email/:id', async (req, res) => {
+  const file = fileForEmail(req.params.email);
+  if (!file) return res.status(400).json({ error: 'Invalid email.' });
+  const result = await withLock(file, async () => {
+    const data = await readJson(file);
+    if (!data || !Array.isArray(data.messages)) return 'not-found';
+    const before = data.messages.length;
+    data.messages = data.messages.filter((m) => m.id !== req.params.id);
+    if (data.messages.length === before) return 'not-found';
+    if (data.messages.length) await writeJson(file, data);
+    else await unlink(file);
+    return 'ok';
+  });
+  if (result === 'not-found') return res.status(404).json({ error: 'Message not found.' });
+  res.json({ ok: true });
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
