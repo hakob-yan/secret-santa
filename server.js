@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SERVER_URL } from './write-config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const PORT = 3000;
+const PORT = 4567;
 const DATA_DIR = path.join(__dirname, 'data');     // one JSON file per email
 const PUBLIC_DIR = path.join(__dirname, 'public'); // client + dashboard
 const MAX_MESSAGE_LENGTH = 2000;
@@ -151,7 +152,7 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Secret Santa server on http://localhost:${PORT}`);
+  console.log(`Secret Santa server on http://localhost:${PORT}${SERVER_URL ? ` (public: ${SERVER_URL})` : ''}`);
   console.log(`Saving messages to ${DATA_DIR}`);
   console.log(`Dashboard: http://localhost:${PORT}/dashboard`);
 });
