@@ -44,6 +44,31 @@ export async function addMessage({ email, message, name, wish }) {
   return entry.id;
 }
 
+// Record an email we successfully sent, appended to the recipient's file so the
+// dashboard can show it as part of the conversation. direction:'out' marks it as
+// outgoing (received messages have no direction / are treated as incoming).
+export async function recordSentMessage({ email, name, message, sendType, subject, providerId }) {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail) throw badRequest('A valid recipient email is required.');
+  const entry = {
+    id: randomUUID(),
+    createdAt: new Date().toISOString(),
+    message: cleanString(message, Infinity),
+    direction: 'out',
+    sendType: sendType || null,
+    subject: subject || null,
+    providerId: providerId || null,
+  };
+  const file = fileFor(normEmail);
+  await withLock(file, async () => {
+    const data = (await readJson(file)) || { email: normEmail, name: '', wish: [], messages: [] };
+    if (name) data.name = name;
+    data.messages.push(entry);
+    await writeJson(file, data);
+  });
+  return entry;
+}
+
 // Raw contents of every JSON file in DATA_DIR (used by the dashboard).
 export async function listAll() {
   const names = (await readdir(DATA_DIR)).filter((n) => n.endsWith('.json'));

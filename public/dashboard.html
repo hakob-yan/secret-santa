@@ -59,6 +59,9 @@
   .send-status.ok { color:#2e7d32; }
   @media (prefers-color-scheme: dark) { .send-status.ok { color:#66bb6a; } }
   .send-status.err { color:var(--accent); }
+  .dir { display:inline-block; margin:0 8px 2px 0; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:600; vertical-align:middle; }
+  .dir-out { background:rgba(198,40,40,.12); color:var(--accent); border:1px solid var(--accent); }
+  .dir-in { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -140,11 +143,14 @@
     var base = { email: data.email || '', name: data.name || '', wish: Array.isArray(data.wish) ? data.wish : [], file: file };
     if (Array.isArray(data.messages)) {
       return data.messages.map(function (m) {
-        return Object.assign({}, base, { id: m.id || '', message: String(m.message || ''), createdAt: m.createdAt || '' });
+        return Object.assign({}, base, {
+          id: m.id || '', message: String(m.message || ''), createdAt: m.createdAt || '',
+          direction: m.direction === 'out' ? 'out' : 'in', sendType: m.sendType || ''
+        });
       });
     }
     if (typeof data.message === 'string') {
-      return [Object.assign({}, base, { id: '', message: data.message, createdAt: data.createdAt || '' })];
+      return [Object.assign({}, base, { id: '', message: data.message, createdAt: data.createdAt || '', direction: 'in', sendType: '' })];
     }
     return [];
   }
@@ -290,7 +296,14 @@
           .forEach(function (r) {
             var tr = el('tr');
             tr.appendChild(el('td', 'date', fmtDate(r.createdAt)));
-            tr.appendChild(el('td', 'msg', r.message));
+            var msgTd = el('td', 'msg');
+            if (r.direction === 'out') {
+              msgTd.appendChild(el('span', 'dir dir-out', '↗ Sent' + (r.sendType ? ' (' + r.sendType + ')' : '')));
+            } else {
+              msgTd.appendChild(el('span', 'dir dir-in', '↘ Received'));
+            }
+            msgTd.appendChild(el('span', null, r.message));
+            tr.appendChild(msgTd);
             if (canDelete) {
               var act = el('td', 'act');
               if (r.id) act.appendChild(delButton('Delete', g.email, r.id));
@@ -353,6 +366,9 @@
         if (!r.ok) throw new Error((r.data && r.data.error) || 'Send failed');
         status('Sent as ' + sendType + ' to ' + email + ' ✓', 'ok');
         $('sBody').value = '';
+        // Reload the message list so the just-sent message shows up
+        var refresh = $('refresh');
+        if (refresh) refresh.click();
       }).catch(function (err) {
         status('Could not send: ' + err.message, 'err');
       }).then(function () {

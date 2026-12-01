@@ -6,16 +6,19 @@ import { MAIL_FROM } from '../config.js';
 import { normalizeEmail, cleanString } from '../lib/validation.js';
 import { badRequest } from '../lib/errors.js';
 import { sendEmail } from './mailerService.js';
+import { recordSentMessage } from './messageService.js';
 
 const DEFAULTS = {
   name: 'Հակոբ Հակոբյան',
   message: 'Հաց կեր, ջուր խմի, տաք հագնվի, քեզ լավ նայի ու շատ չչարաճճիանաս։ Ձմեռ պապիկը հեռվից ամեն ինչ տեսնում է։ 😂',
 };
 
-// Who the email appears to come from, per "send as" mode.
+// The email always comes from "Secret Santa Organizer"; the "send as" mode only
+// changes the subject line.
+const FROM_NAME = 'Secret Santa Organizer';
 const SENDERS = {
-  buddy: { label: 'Your Secret Santa Buddy', subject: 'Update your wishlist' },
-  santa: { label: 'Secret Santa 🎅', subject: 'A message from Secret Santa' },
+  buddy: { label: FROM_NAME, subject: 'Update your wishlist' },
+  santa: { label: FROM_NAME, subject: 'A message from Secret Santa' },
 };
 
 export function renderWishlistEmail({ name, message } = {}) {
@@ -40,10 +43,27 @@ export async function sendWishlistMessage({ type, name, email, body }) {
 
   const html = await renderWishlistEmail({ name: toName || undefined, message });
 
-  return sendEmail({
+  const id = await sendEmail({
     from: `${sender.label} <${MAIL_FROM}>`,
     to: toName ? `${toName} <${toEmail}>` : toEmail,
     subject: sender.subject,
     html,
   });
+
+  // The email is out; persist it for the dashboard. Don't fail the request if
+  // only the bookkeeping write fails.
+  try {
+    await recordSentMessage({
+      email: toEmail,
+      name: toName,
+      message,
+      sendType: type,
+      subject: sender.subject,
+      providerId: id,
+    });
+  } catch (err) {
+    console.error('Email sent but failed to record it:', err);
+  }
+
+  return id;
 }
