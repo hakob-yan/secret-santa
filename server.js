@@ -10,9 +10,32 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 4567;
 const DATA_DIR = path.join(__dirname, 'data');     // one JSON file per email
 const PUBLIC_DIR = path.join(__dirname, 'public'); // client + dashboard
+const EMAILS_DIR = path.join(__dirname, 'emails'); // HTML email templates
 const MAX_MESSAGE_LENGTH = 2000;
 
 await mkdir(DATA_DIR, { recursive: true });
+
+// ---------- Tiny HTML template engine ----------
+// Templates live in emails/*.html and use {{key}} placeholders.
+// Every value is HTML-escaped, so params are safe to fill from untrusted input.
+const escapeHtml = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Cache compiled template strings so we only read each file from disk once
+const templateCache = new Map();
+async function loadTemplate(name) {
+  if (!templateCache.has(name)) {
+    const file = path.join(EMAILS_DIR, `${name}.html`);
+    templateCache.set(name, await readFile(file, 'utf8'));
+  }
+  return templateCache.get(name);
+}
+
+// Replace {{key}} with the escaped param (missing keys render empty)
+function renderTemplate(tpl, params) {
+  return tpl.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => escapeHtml(params[key]));
+}
 
 const app = express();
 app.use(express.json({ limit: '20kb' }));
@@ -143,6 +166,26 @@ app.delete('/api/messages/:email/:id', async (req, res) => {
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+// GET /email/wishlist -> render the wishlist notification email as HTML.
+// Only the recipient's name and the buddy's message are dynamic; everything
+// else (party details, links, images) is hardcoded in the template.
+//   /email/wishlist?name=Hakob&message=Merry%20Christmas!
+// Defaults match the original sample so the page is viewable with no params.
+app.get('/email/wishlist', async (req, res) => {
+  const params = {
+    recipientName: req.query.name ?? 'Հակոբ Հակոբյան',
+    message:       req.query.message ?? 'Հաց կեր, ջուր խմի, տաք հագնվի, քեզ լավ նայի ու շատ չչարաճճիանաս։ Ձմեռ պապիկը հեռվից ամեն ինչ տեսնում է։ 😂',
+  };
+  try {
+    const tpl = await loadTemplate('wishlist-notification');
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderTemplate(tpl, params));
+  } catch (err) {
+    console.error('Failed to render email template:', err);
+    res.status(500).send('Could not render email template.');
+  }
+});
 
 app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
 

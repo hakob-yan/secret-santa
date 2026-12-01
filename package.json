@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "dev": "node --watch --env-file-if-exists=.env server.js",
+    "dev": "nodemon --env-file-if-exists=.env server.js",
     "config": "node --env-file-if-exists=.env write-config.js"
   },
   "engines": {
@@ -13,5 +13,8 @@
   },
   "dependencies": {
     "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }
