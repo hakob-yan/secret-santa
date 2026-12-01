@@ -62,6 +62,54 @@
   .dir { display:inline-block; margin:0 8px 2px 0; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:600; vertical-align:middle; }
   .dir-out { background:rgba(198,40,40,.12); color:var(--accent); border:1px solid var(--accent); }
   .dir-in { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
+  .sp { display:block; }
+
+  /* ---------- Mobile ---------- */
+  @media (max-width: 640px) {
+    header { padding:14px 14px 4px; gap:4px 12px; }
+    h1 { font-size:18px; }
+    main { padding:0 12px 24px; }
+    /* 16px inputs stop iOS from zooming on focus; taller hit targets */
+    input, select, button, textarea { font-size:16px; padding:9px 12px; min-height:42px; }
+    input[type=search] { min-width:0; }
+    .bar label input, .bar label select, .send-bar label input, .send-bar label textarea { width:100%; }
+    .sp { display:none; }
+
+    /* Filters: 2-column grid, search/email full width, buttons side by side at the end */
+    .bar { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:12px; }
+    .bar label { min-width:0; }
+    .bar .full { grid-column:1 / -1; }
+    .bar .btn-cell { order:10; }
+    .bar .btn-cell button { width:100%; }
+    input[type=date] { min-width:0; -webkit-appearance:none; appearance:none; }
+
+    /* Compose: stacked */
+    .compose { padding:12px; }
+    .send-bar { display:grid; grid-template-columns:1fr; gap:10px; }
+    .send-bar label.grow { flex:none; }
+    .seg-btn { flex:1; }
+    #sSend { width:100%; }
+
+    /* Stats: 2x2 */
+    .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .stat { min-width:0; padding:8px 12px; }
+    .stat b { font-size:20px; }
+
+    /* Groups: card-style rows instead of a 3-column table */
+    .group-head { padding:12px; }
+    .group-head h2 { font-size:15px; word-break:break-all; flex:1 1 100%; }
+    .group-head .del { margin-left:auto; }
+    .group table thead { display:none; }
+    .group table, .group tbody { display:block; }
+    .group tr { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 8px; padding:10px 12px; border-bottom:1px solid var(--line); }
+    .group tr:last-child { border-bottom:0; }
+    .group td { padding:0; border:0; }
+    .group td.date { grid-column:1; grid-row:1; font-size:12px; color:var(--muted); white-space:normal; }
+    .group td.act { grid-column:2; grid-row:1; }
+    .group td.msg { grid-column:1 / -1; grid-row:2; width:auto; }
+    .del { min-height:32px; padding:4px 12px; font-size:13px; }
+    .empty { padding:28px 16px; }
+  }
 </style>
 </head>
 <body>
@@ -88,7 +136,7 @@
       <label class="grow">Message
         <textarea id="sBody" rows="2" placeholder="Write your message…"></textarea>
       </label>
-      <label>&nbsp;
+      <label><span class="sp">&nbsp;</span>
         <button type="button" class="pick" id="sSend">Send</button>
       </label>
     </div>
@@ -96,13 +144,13 @@
   </section>
 
   <div class="bar">
-    <label>&nbsp;
+    <label class="btn-cell"><span class="sp">&nbsp;</span>
       <button class="pick" id="refresh">↻ Refresh</button>
     </label>
-    <label>Search
+    <label class="full">Search
       <input type="search" id="q" placeholder="Message, name, email, wish…">
     </label>
-    <label>Email
+    <label class="full">Email
       <select id="email"><option value="">All</option></select>
     </label>
     <label>From
@@ -111,7 +159,7 @@
     <label>To
       <input type="date" id="to">
     </label>
-    <label>&nbsp;
+    <label class="btn-cell"><span class="sp">&nbsp;</span>
       <button id="reset">Reset filters</button>
     </label>
   </div>
