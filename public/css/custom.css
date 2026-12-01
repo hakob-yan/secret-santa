@@ -79,3 +79,94 @@
 @keyframes santa-popup-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes santa-popup-pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .santa-popup, .santa-popup__card { animation: none; } }
+
+/* ===== Gift finder wishlist: desktop sidebar + mobile bottom sheet =====
+   The prebuilt Tailwind CSS does not include the max-lg:* variants this needs,
+   so the mobile bottom-sheet behaviour is defined explicitly here. */
+
+/* Desktop sticky offset (lg:top-4 is not in the compiled CSS). */
+@media (min-width: 1024px) {
+  #own-wislist.gf-wishlist { top: 1rem; }
+}
+
+/* The drawer handle only exists on mobile. */
+.gf-handle { display: none; }
+
+/* Desktop card look (gray panel). */
+.gf-card { background: var(--color-neutral-100, #f5f5f5); border-radius: 1rem; padding: 1rem; margin-bottom: 1rem; }
+
+@media (max-width: 1023.98px) {
+  /* Pin the whole wishlist to the bottom as a sheet that grows upward. */
+  #own-wislist.gf-wishlist {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
+    width: 100%; display: flex; flex-direction: column; max-height: 90dvh;
+  }
+  #own-wislist.gf-wishlist.is-open { height: 90dvh; }
+
+  /* Handle bar: rounded top, teal border, always visible at the bottom. */
+  .gf-handle {
+    display: flex; flex-shrink: 0; cursor: pointer;
+    align-items: center; justify-content: space-between; gap: .75rem;
+    background: #fff; padding: 1.25rem 1.5rem;
+    border: 4px solid var(--color-secondary-400, #4eb1ab); border-bottom: 0;
+    border-radius: .75rem .75rem 0 0;
+  }
+  .gf-handle h3 { margin: 0; }
+
+  /* Sheet body fills the open drawer. It is a flex column so the item list can
+     scroll while the add-item input and Share button stay pinned at the bottom
+     (otherwise, with many items, the input scrolls out of reach on mobile). */
+  .gf-scroll {
+    min-height: 0; flex: 1 1 auto; overflow: hidden; background: #fff;
+    display: flex; flex-direction: column;
+    border-left: 4px solid var(--color-secondary-400, #4eb1ab);
+    border-right: 4px solid var(--color-secondary-400, #4eb1ab);
+    border-bottom: 4px solid var(--color-secondary-400, #4eb1ab);
+  }
+  /* Collapsed by default — only the handle shows until tapped. */
+  #own-wislist.gf-wishlist:not(.is-open) .gf-scroll { display: none; }
+
+  /* Mobile card: flat white, no rounding/margin; stretches to fill the sheet. */
+  .gf-card {
+    background: #fff; border-radius: 0; padding: 1rem 1rem 0; margin-bottom: 0;
+    display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+  }
+  /* Panel holds the scrolling list (flex-1) + the pinned add row. */
+  #own-wislist #wishlist-panel { flex: 1 1 auto; min-height: 0; }
+}
+
+/* ===== Gift finder price range: single dual-thumb slider =====
+   Two range inputs overlaid on one track (only the thumbs are interactive),
+   giving a single slider with a min and a max handle. Teal to match the app. */
+.gf-range { position: relative; height: 36px; }
+.gf-range__track {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  height: 6px; border-radius: 9999px; background: var(--color-secondary-200, #b2eae6);
+}
+.gf-range__fill {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  height: 6px; border-radius: 9999px; background: var(--color-secondary-400, #4eb1ab);
+}
+/* Inputs are the thumb height and vertically centred in the container, so each
+   thumb sits exactly on the track line. */
+.gf-range input[type="range"] {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  width: 100%; height: 22px; margin: 0;
+  background: transparent; -webkit-appearance: none; appearance: none;
+  pointer-events: none; /* only the thumbs catch pointer events */
+}
+.gf-range input[type="range"]::-webkit-slider-runnable-track { height: 22px; background: transparent; border: 0; }
+.gf-range input[type="range"]::-moz-range-track { height: 22px; background: transparent; border: 0; }
+.gf-range input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; pointer-events: auto;
+  width: 22px; height: 22px; margin-top: 0; border-radius: 9999px;
+  background: var(--color-secondary-400, #4eb1ab); border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25); cursor: ew-resize;
+}
+.gf-range input[type="range"]::-moz-range-thumb {
+  pointer-events: auto; width: 22px; height: 22px; border-radius: 9999px;
+  background: var(--color-secondary-400, #4eb1ab); border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25); cursor: ew-resize;
+}
+.gf-range input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--color-secondary-300, #7bc7c2); outline-offset: 2px; }
+.gf-range input[type="range"]:focus-visible::-moz-range-thumb { outline: 3px solid var(--color-secondary-300, #7bc7c2); outline-offset: 2px; }

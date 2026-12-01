@@ -26,12 +26,15 @@ function appUrl(pathname, params = {}) {
 // The email always comes from "Secret Santa Organizer"; the "send as" mode only
 // changes the subject line.
 const FROM_NAME = 'Secret Santa Organizer';
+// Each send type has its own CTA and landing page:
+//  - buddy: back to the buddy page, where they read the message and reply.
+//  - santa: the gift finder page, where they update their own wishlist.
 const SENDERS = {
-  buddy: { label: FROM_NAME, subject: 'Your buddy sent you a message', cta: 'Send message to buddy' },
-  santa: { label: FROM_NAME, subject: 'Your Secret Santa sent you a message', cta: 'Update your wishlist' },
+  buddy: { label: FROM_NAME, subject: 'Your buddy sent you a message', cta: 'Send message to buddy', ctaPath: '/' },
+  santa: { label: FROM_NAME, subject: 'Your Secret Santa sent you a message', cta: 'Update your wishlist', ctaPath: '/giftfinder' },
 };
 
-export function renderWishlistEmail({ name, message, email, ctaLabel } = {}) {
+export function renderWishlistEmail({ name, message, email, ctaLabel, ctaPath } = {}) {
   const recipientName = name ?? DEFAULTS.name;
   const recipientEmail = email ?? DEFAULTS.email;
   return render('wishlist-notification', {
@@ -40,7 +43,7 @@ export function renderWishlistEmail({ name, message, email, ctaLabel } = {}) {
     ctaLabel: ctaLabel || 'Update your wishlist',
     // All links point to our own domain, prefilled from the recipient's details.
     siteUrl: APP_URL,
-    wishlistUrl: appUrl('/', { email: recipientEmail, name: recipientName }),
+    wishlistUrl: appUrl(ctaPath || '/giftfinder', { email: recipientEmail, name: recipientName }),
     unsubscribeUrl: appUrl('/unsubscribe', { email: recipientEmail }),
   });
 }
@@ -58,7 +61,7 @@ export async function sendWishlistMessage({ type, name, email, body }) {
   const message = cleanString(body, 2000);
   if (!message) throw badRequest('Message body is required.');
 
-  const html = await renderWishlistEmail({ name: toName || undefined, message, email: toEmail, ctaLabel: sender.cta });
+  const html = await renderWishlistEmail({ name: toName || undefined, message, email: toEmail, ctaLabel: sender.cta, ctaPath: sender.ctaPath });
 
   const id = await sendEmail({
     from: `${sender.label} <${MAIL_FROM}>`,
