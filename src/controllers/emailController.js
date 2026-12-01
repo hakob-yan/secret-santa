@@ -1,5 +1,16 @@
-// HTTP glue for rendering email previews.
-import { renderWishlistEmail } from '../services/emailService.js';
+// HTTP glue for rendering and sending emails.
+import { renderWishlistEmail, sendWishlistMessage } from '../services/emailService.js';
+
+// POST /email/send  Body: { type: 'buddy'|'santa', name, email, body }
+export async function send(req, res) {
+  const id = await sendWishlistMessage({
+    type: req.body?.type,
+    name: req.body?.name,
+    email: req.body?.email,
+    body: req.body?.body,
+  });
+  res.status(201).json({ ok: true, id });
+}
 
 // GET /email/wishlist?name=...&message=...
 export async function wishlist(req, res) {
