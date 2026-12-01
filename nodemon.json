@@ -1,5 +1,5 @@
 {
-  "watch": ["server.js", "write-config.js", "src", "emails"],
-  "ext": "js,mjs,json,html",
+  "watch": ["server.js", "write-config.js", "src", "emails", ".env"],
+  "ext": "js,mjs,json,html,env",
   "ignore": ["data/*", "public/js/config.js", "node_modules/*"]
 }
