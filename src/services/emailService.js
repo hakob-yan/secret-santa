@@ -27,16 +27,17 @@ function appUrl(pathname, params = {}) {
 // changes the subject line.
 const FROM_NAME = 'Secret Santa Organizer';
 const SENDERS = {
-  buddy: { label: FROM_NAME, subject: 'Your buddy sent you a message' },
-  santa: { label: FROM_NAME, subject: 'Your Secret Santa sent you a message' },
+  buddy: { label: FROM_NAME, subject: 'Your buddy sent you a message', cta: 'Send message to buddy' },
+  santa: { label: FROM_NAME, subject: 'Your Secret Santa sent you a message', cta: 'Update your wishlist' },
 };
 
-export function renderWishlistEmail({ name, message, email } = {}) {
+export function renderWishlistEmail({ name, message, email, ctaLabel } = {}) {
   const recipientName = name ?? DEFAULTS.name;
   const recipientEmail = email ?? DEFAULTS.email;
   return render('wishlist-notification', {
     recipientName,
     message: message ?? DEFAULTS.message,
+    ctaLabel: ctaLabel || 'Update your wishlist',
     // All links point to our own domain, prefilled from the recipient's details.
     siteUrl: APP_URL,
     wishlistUrl: appUrl('/', { email: recipientEmail, name: recipientName }),
@@ -57,7 +58,7 @@ export async function sendWishlistMessage({ type, name, email, body }) {
   const message = cleanString(body, 2000);
   if (!message) throw badRequest('Message body is required.');
 
-  const html = await renderWishlistEmail({ name: toName || undefined, message, email: toEmail });
+  const html = await renderWishlistEmail({ name: toName || undefined, message, email: toEmail, ctaLabel: sender.cta });
 
   const id = await sendEmail({
     from: `${sender.label} <${MAIL_FROM}>`,
