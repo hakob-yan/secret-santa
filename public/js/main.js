@@ -136,6 +136,12 @@
     anonBtn.addEventListener('click', function () {
       anonPanel.hidden = !anonPanel.hidden;
       if (!anonPanel.hidden) {
+        var isMobile = window.matchMedia('(pointer: coarse)').matches;
+        // Desktop: just focus the field, never scroll the page
+        if (!isMobile) {
+          anonMsg.focus({ preventScroll: true });
+          return;
+        }
         var label = document.querySelector('label[for="anon-message"]');
         // Put the "Your message" label at the top of the visible area, below the
         // fixed mobile top bar. Uses instant scrolling: on mobile a smooth scroll gets
@@ -156,16 +162,13 @@
         anonMsg.focus({ preventScroll: true });
         // Wait until the newly shown panel has actually been rendered before scrolling
         requestAnimationFrame(function () { requestAnimationFrame(pinLabel); });
-        var isMobile = window.matchMedia('(pointer: coarse)').matches;
-        setTimeout(pinLabel, isMobile ? 250 : 100);
-        if (isMobile) {
-          setTimeout(pinLabel, 600); // again once the keyboard animation has finished
-          // The keyboard resizes the visible area in steps; follow it for a moment
-          var vv = window.visualViewport;
-          if (vv) {
-            vv.addEventListener('resize', pinLabel);
-            setTimeout(function () { vv.removeEventListener('resize', pinLabel); }, 1500);
-          }
+        setTimeout(pinLabel, 250);
+        setTimeout(pinLabel, 600); // again once the keyboard animation has finished
+        // The keyboard resizes the visible area in steps; follow it for a moment
+        var vv = window.visualViewport;
+        if (vv) {
+          vv.addEventListener('resize', pinLabel);
+          setTimeout(function () { vv.removeEventListener('resize', pinLabel); }, 1500);
         }
       }
     });
