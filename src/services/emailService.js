@@ -9,7 +9,7 @@ import { sendEmail } from './mailerService.js';
 import { recordSentMessage } from './messageService.js';
 
 const DEFAULTS = {
-  name: 'Հակոբ Հակոբյան',
+  name: 'Name',
   message: 'Հաց կեր, ջուր խմի, տաք հագնվի, քեզ լավ նայի ու շատ չչարաճճիանաս։ Ձմեռ պապիկը հեռվից ամեն ինչ տեսնում է։ 😂',
   email: '',
 };
