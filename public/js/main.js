@@ -233,12 +233,25 @@
     });
   }
 
-  // ---------- Own wishlist (server-backed when an email is in the URL) ----------
-  // With ?email=... the list is fetched from and saved to the server so it
-  // persists across devices. Without an email it falls back to this browser.
+  // ---------- Own wishlist (server-backed, keyed by email) ----------
+  // The email (and name) come from ?email=...&name=... in the link we email out.
+  // We remember them so the list stays server-backed on later visits too; only a
+  // browser that has never seen an email falls back to localStorage.
   var KEY = 'secret-santa-wishlist';
+  var EMAIL_KEY = 'secret-santa-email';
+  var NAME_KEY = 'secret-santa-name';
   var ownParams = new URLSearchParams(window.location.search);
   var ownEmail = (ownParams.get('email') || '').trim();
+  var ownName = (ownParams.get('name') || '').trim();
+  try {
+    if (ownEmail) {
+      localStorage.setItem(EMAIL_KEY, ownEmail);
+      if (ownName) localStorage.setItem(NAME_KEY, ownName);
+    } else {
+      ownEmail = (localStorage.getItem(EMAIL_KEY) || '').trim();
+      ownName = (localStorage.getItem(NAME_KEY) || '').trim();
+    }
+  } catch (e) {}
   var WISH_API = (window.SANTA_SERVER_URL || '') + '/api/wishlist';
   var list = document.getElementById('own-items');
   var empty = document.getElementById('own-empty');
@@ -254,7 +267,7 @@
       fetch(WISH_API + '/' + encodeURIComponent(ownEmail), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ wish: items, name: ownParams.get('name') || '' })
+        body: JSON.stringify({ wish: items, name: ownName })
       }).catch(function () { /* UI already updated; ignore transient errors */ });
     }
   }
