@@ -27,8 +27,8 @@ function appUrl(pathname, params = {}) {
 // changes the subject line.
 const FROM_NAME = 'Secret Santa Organizer';
 const SENDERS = {
-  buddy: { label: FROM_NAME, subject: 'Update your wishlist' },
-  santa: { label: FROM_NAME, subject: 'A message from Secret Santa' },
+  buddy: { label: FROM_NAME, subject: 'Your buddy sent you a message' },
+  santa: { label: FROM_NAME, subject: 'Your Secret Santa sent you a message' },
 };
 
 export function renderWishlistEmail({ name, message, email } = {}) {

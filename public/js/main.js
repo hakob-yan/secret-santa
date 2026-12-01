@@ -233,8 +233,13 @@
     });
   }
 
-  // ---------- Own wishlist (saved in this browser) ----------
+  // ---------- Own wishlist (server-backed when an email is in the URL) ----------
+  // With ?email=... the list is fetched from and saved to the server so it
+  // persists across devices. Without an email it falls back to this browser.
   var KEY = 'secret-santa-wishlist';
+  var ownParams = new URLSearchParams(window.location.search);
+  var ownEmail = (ownParams.get('email') || '').trim();
+  var WISH_API = (window.SANTA_SERVER_URL || '') + '/api/wishlist';
   var list = document.getElementById('own-items');
   var empty = document.getElementById('own-empty');
   var input = document.getElementById('wish-input');
@@ -242,7 +247,28 @@
   var items = [];
   try { items = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { items = []; }
 
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {} }
+  // Persist the list: to the server when we know the email, otherwise locally.
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
+    if (ownEmail) {
+      fetch(WISH_API + '/' + encodeURIComponent(ownEmail), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wish: items, name: ownParams.get('name') || '' })
+      }).catch(function () { /* UI already updated; ignore transient errors */ });
+    }
+  }
+
+  // Load the saved list from the server (overrides the local cache).
+  function loadWishlist() {
+    if (!ownEmail) return;
+    fetch(WISH_API + '/' + encodeURIComponent(ownEmail), { cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (data && Array.isArray(data.wish)) { items = data.wish; render(); }
+      })
+      .catch(function () { /* keep whatever we have locally */ });
+  }
   function render() {
     list.innerHTML = '';
     items.forEach(function (text, i) {
@@ -273,6 +299,7 @@
   addBtn.addEventListener('click', add);
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') add(); });
   render();
+  loadWishlist();
 
   // ---------- Static snow dots behind the content (original: 200 flakes in .randomSnowBG) ----------
   function sprinkleSnow(count, selector) {

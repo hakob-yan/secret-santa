@@ -69,6 +69,35 @@ export async function recordSentMessage({ email, name, message, sendType, subjec
   return entry;
 }
 
+// Get the stored wishlist (and name) for an email. Missing file -> empty list.
+export async function getWishlist(rawEmail) {
+  const email = normalizeEmail(rawEmail);
+  if (!email) throw badRequest('Invalid email.');
+  const data = await readJson(fileFor(email));
+  return {
+    email,
+    name: (data && data.name) || '',
+    wish: data && Array.isArray(data.wish) ? data.wish : [],
+  };
+}
+
+// Replace the wishlist (and optionally name) for an email, preserving messages.
+export async function updateWishlist(rawEmail, { wish, name } = {}) {
+  const email = normalizeEmail(rawEmail);
+  if (!email) throw badRequest('A valid email is required.');
+  const wishes = Array.isArray(wish) ? wish : [];
+  const cleanWish = wishes.map((w) => cleanString(w)).filter(Boolean).slice(0, 50);
+  const cleanName = cleanString(name);
+  const file = fileFor(email);
+  return withLock(file, async () => {
+    const data = (await readJson(file)) || { email, name: '', wish: [], messages: [] };
+    data.wish = cleanWish;
+    if (cleanName) data.name = cleanName;
+    await writeJson(file, data);
+    return { email, name: data.name, wish: data.wish };
+  });
+}
+
 // Raw contents of every JSON file in DATA_DIR (used by the dashboard).
 export async function listAll() {
   const names = (await readdir(DATA_DIR)).filter((n) => n.endsWith('.json'));

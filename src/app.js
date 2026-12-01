@@ -4,6 +4,7 @@ import express from 'express';
 import { PUBLIC_DIR } from './config.js';
 import { errorHandler } from './lib/errorMiddleware.js';
 import messageRoutes from './routes/messageRoutes.js';
+import wishlistRoutes from './routes/wishlistRoutes.js';
 import emailRoutes from './routes/emailRoutes.js';
 import { health } from './controllers/healthController.js';
 
@@ -22,6 +23,7 @@ export function createApp() {
 
   // API
   app.use('/api/messages', messageRoutes);
+  app.use('/api/wishlist', wishlistRoutes);
   app.get('/api/health', health);
 
   // Email previews
