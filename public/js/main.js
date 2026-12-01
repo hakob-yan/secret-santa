@@ -192,14 +192,60 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: message,
-          email: (params.get('email') || '').trim(),
+          // Fall back to the email remembered from an earlier visit, in case the
+          // link was opened without its ?email= query (some mail apps drop it).
+          email: (params.get('email') || storedEmail() || '').trim(),
           name: params.get('name') || '',
           wish: params.getAll('wish')
         })
       }).then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+          return body;
+        });
       });
+    }
+
+    function storedEmail() {
+      try { return localStorage.getItem('secret-santa-email') || ''; } catch (e) { return ''; }
+    }
+
+    // ---------- Result popup (success / rejected) ----------
+    var popup = null;
+    var popupReturnFocus = null;
+    function closePopup() {
+      if (!popup || popup.hidden) return;
+      popup.hidden = true;
+      document.removeEventListener('keydown', onPopupKey);
+      if (popupReturnFocus) popupReturnFocus.focus({ preventScroll: true });
+    }
+    function onPopupKey(e) {
+      if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); closePopup(); }
+    }
+    function showPopup(kind, title, text, returnFocus) {
+      if (!popup) {
+        popup = document.createElement('div');
+        popup.className = 'santa-popup';
+        popup.innerHTML =
+          '<div class="santa-popup__card" role="alertdialog" aria-modal="true" aria-labelledby="santa-popup-title" aria-describedby="santa-popup-text">' +
+            '<div class="santa-popup__icon" aria-hidden="true"></div>' +
+            '<h3 id="santa-popup-title" class="santa-popup__title"></h3>' +
+            '<p id="santa-popup-text" class="santa-popup__text"></p>' +
+            '<button type="button" class="btn btn-primary santa-popup__ok">OK</button>' +
+          '</div>';
+        // Click on the dimmed backdrop (not the card) closes it
+        popup.addEventListener('click', function (e) { if (e.target === popup) closePopup(); });
+        popup.querySelector('.santa-popup__ok').addEventListener('click', closePopup);
+        document.body.appendChild(popup);
+      }
+      popup.classList.toggle('santa-popup--error', kind === 'error');
+      popup.querySelector('.santa-popup__icon').textContent = kind === 'error' ? '!' : '\u2713';
+      popup.querySelector('.santa-popup__title').textContent = title; // textContent: never HTML
+      popup.querySelector('.santa-popup__text').textContent = text;
+      popupReturnFocus = returnFocus || null;
+      popup.hidden = false;
+      document.addEventListener('keydown', onPopupKey);
+      popup.querySelector('.santa-popup__ok').focus({ preventScroll: true });
     }
 
     anonSend.addEventListener('click', function () {
@@ -220,10 +266,14 @@
       sendAnonymousMessage(message).then(function () {
         anonMsg.value = '';
         anonPanel.hidden = true;
-        anonBtn.focus({ preventScroll: true });
-      }).catch(function () {
-        anonNote.hidden = false;
-        anonNote.textContent = 'Something went wrong, please try again.';
+        showPopup('success', 'Message sent!', 'Your Secret Santa buddy will get your anonymous message.', anonBtn);
+      }).catch(function (err) {
+        // Show the real reason (e.g. "A valid email is required." or a network error)
+        var reason = (err && err.message) || 'Unknown error';
+        if (/failed to fetch|networkerror|load failed/i.test(reason)) {
+          reason = 'Could not reach the server. Check your connection.';
+        }
+        showPopup('error', 'Message not sent', reason + ' Please try again.', anonMsg);
       }).then(function () {
         anonSend.disabled = false;
         anonMsg.disabled = false;

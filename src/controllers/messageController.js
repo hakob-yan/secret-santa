@@ -4,12 +4,23 @@
 import * as messageService from '../services/messageService.js';
 
 export async function create(req, res) {
-  const id = await messageService.addMessage({
-    email: req.body?.email,
-    message: req.body?.message,
-    name: req.body?.name,
-    wish: req.body?.wish,
-  });
+  let id;
+  try {
+    id = await messageService.addMessage({
+      email: req.body?.email,
+      message: req.body?.message,
+      name: req.body?.name,
+      wish: req.body?.wish,
+    });
+  } catch (err) {
+    // Log rejected sends so failures from specific clients (e.g. mobile mail
+    // apps) show up in the server logs with what they actually sent.
+    console.warn('POST /api/messages rejected:', err.message, {
+      email: req.body?.email, hasMessage: Boolean(req.body?.message),
+      referer: req.get('referer'), ua: req.get('user-agent'),
+    });
+    throw err;
+  }
   res.status(201).json({ ok: true, id });
 }
 
