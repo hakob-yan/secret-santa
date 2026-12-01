@@ -17,4 +17,9 @@ export const MAX_MESSAGE_LENGTH = 2000;
 export const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
 export const MAIL_FROM = (process.env.MAIL_FROM || 'onboarding@resend.dev').trim();
 
+// Public site URL that links inside emails point to (buttons, images,
+// unsubscribe). Absolute, no trailing slash.
+export const APP_URL = (process.env.APP_URL || 'https://secretsantaorganizer.ankakhutyun.org')
+  .trim().replace(/\/+$/, '');
+
 export { SERVER_URL };

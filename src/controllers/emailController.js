@@ -18,6 +18,7 @@ export async function wishlist(req, res) {
     const html = await renderWishlistEmail({
       name: req.query.name,
       message: req.query.message,
+      email: req.query.email,
     });
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
