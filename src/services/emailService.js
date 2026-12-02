@@ -23,27 +23,47 @@ function appUrl(pathname, params = {}) {
   return url.toString();
 }
 
-// The email always comes from "Secret Santa Organizer"; the "send as" mode only
-// changes the subject line.
+// The email always comes from "Secret Santa Organizer"; the "send as" mode
+// picks the subject, the text around the message, and the CTA:
+//  - buddy: the buddy updated their wishlist; the CTA goes back to the buddy
+//    page, where the recipient can reply.
+//  - santa: their Secret Santa sent a message; the CTA goes to the gift finder
+//    page, where they update their own wishlist.
 const FROM_NAME = 'Secret Santa Organizer';
-// Each send type has its own CTA and landing page:
-//  - buddy: back to the buddy page, where they read the message and reply.
-//  - santa: the gift finder page, where they update their own wishlist.
 const SENDERS = {
-  buddy: { label: FROM_NAME, subject: 'Your buddy sent you a message', cta: 'Send message to buddy', ctaPath: '/' },
-  santa: { label: FROM_NAME, subject: 'Your Secret Santa sent you a message', cta: 'Update your wishlist', ctaPath: '/giftfinder' },
+  buddy: {
+    label: FROM_NAME,
+    subject: 'Your buddy updated their wishlist',
+    intro: 'Your Secret Santa buddy has updated their wishlist. Here is what they wrote:',
+    outro: 'Click the button below if you want to send a message to your buddy.',
+    cta: 'Send message to buddy',
+    ctaPath: '/',
+  },
+  santa: {
+    label: FROM_NAME,
+    subject: 'Your Secret Santa sent you a message',
+    intro: 'Your Secret Santa buddy has sent a message to you, you can read it here:',
+    outro: "Click the link below and add some stuff to your wishlist you'd like.",
+    cta: 'Update your wishlist',
+    ctaPath: '/giftfinder',
+  },
 };
 
-export function renderWishlistEmail({ name, message, email, ctaLabel, ctaPath } = {}) {
+// type: 'buddy' | 'santa' (defaults to santa, e.g. for the preview route).
+export function renderWishlistEmail({ type, name, message, email } = {}) {
+  const sender = SENDERS[type] || SENDERS.santa;
   const recipientName = name ?? DEFAULTS.name;
   const recipientEmail = email ?? DEFAULTS.email;
   return render('wishlist-notification', {
+    subject: sender.subject,
+    intro: sender.intro,
+    outro: sender.outro,
     recipientName,
     message: message ?? DEFAULTS.message,
-    ctaLabel: ctaLabel || 'Update your wishlist',
+    ctaLabel: sender.cta,
     // All links point to our own domain, prefilled from the recipient's details.
     siteUrl: APP_URL,
-    wishlistUrl: appUrl(ctaPath || '/giftfinder', { email: recipientEmail, name: recipientName }),
+    wishlistUrl: appUrl(sender.ctaPath, { email: recipientEmail, name: recipientName }),
     unsubscribeUrl: appUrl('/unsubscribe', { email: recipientEmail }),
   });
 }
@@ -61,7 +81,7 @@ export async function sendWishlistMessage({ type, name, email, body }) {
   const message = cleanString(body, 2000);
   if (!message) throw badRequest('Message body is required.');
 
-  const html = await renderWishlistEmail({ name: toName || undefined, message, email: toEmail, ctaLabel: sender.cta, ctaPath: sender.ctaPath });
+  const html = await renderWishlistEmail({ type, name: toName || undefined, message, email: toEmail });
 
   const id = await sendEmail({
     from: `${sender.label} <${MAIL_FROM}>`,

@@ -12,10 +12,11 @@ export async function send(req, res) {
   res.status(201).json({ ok: true, id });
 }
 
-// GET /email/wishlist?name=...&message=...
+// GET /email/wishlist?type=buddy|santa&name=...&message=...
 export async function wishlist(req, res) {
   try {
     const html = await renderWishlistEmail({
+      type: req.query.type,
       name: req.query.name,
       message: req.query.message,
       email: req.query.email,

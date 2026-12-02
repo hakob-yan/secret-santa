@@ -259,7 +259,9 @@
       $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
       fillStats();
       render();
-      prefillCompose();
+      // Fill the recipient once data is loaded, but don't wipe what was typed
+      // on the main page when the list is refreshed (e.g. after sending).
+      if (currentEmail()) prefillCompose();
     }).catch(function (err) {
       $('warn').textContent = 'Could not load messages (' + err.message + ').';
       $('updated').textContent = '';
@@ -507,14 +509,19 @@
     out.appendChild(card);
   }
 
-  // Opening someone prefills the compose form with their details (if empty).
+  // Sync the compose recipient with the current view: opening someone sets
+  // their name/email; the main list (or a person with no email) clears them.
   function prefillCompose() {
     var email = currentEmail();
-    if (!email || email === '(no email)') return;
+    if (!email || email === '(no email)') {
+      $('sEmail').value = '';
+      $('sName').value = '';
+      return;
+    }
     var name = '';
     rows.forEach(function (r) { if (r.email === email && r.name) name = r.name; });
-    if (!$('sEmail').value) $('sEmail').value = email;
-    if (!$('sName').value && name) $('sName').value = name;
+    $('sEmail').value = email;
+    $('sName').value = name;
   }
 
   window.addEventListener('hashchange', function () { render(); prefillCompose(); window.scrollTo(0, 0); });
