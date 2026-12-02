@@ -10,6 +10,7 @@
     :root { --bg:#14161b; --card:#1d2027; --text:#e8eaef; --muted:#9aa1ad; --line:#2c303a; --accent:#ef5350; }
   }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font:14px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
   header { padding:20px 24px 8px; display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; }
   h1 { margin:0; font-size:20px; }
@@ -62,6 +63,19 @@
   .dir-out { background:rgba(198,40,40,.12); color:var(--accent); border:1px solid var(--accent); }
   .dir-in { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
   .sp { display:block; }
+
+  /* ---------- People list / details ---------- */
+  .people td { vertical-align:middle; }
+  .people td.p-name { font-weight:600; white-space:nowrap; }
+  .people td.p-email { width:100%; word-break:break-all; }
+  .people td.p-unread { text-align:right; white-space:nowrap; }
+  .people tr.has-unread td.p-email a { font-weight:700; }
+  .people a, .back { color:var(--accent); text-decoration:none; }
+  .people a:hover, .back:hover { text-decoration:underline; }
+  .people tbody tr { cursor:pointer; }
+  .people tbody tr:hover td { background:var(--bg); }
+  .back { display:inline-block; margin:0 0 10px; font-weight:600; }
+  .unread.plain { padding:1px 8px; }
   .dir-wish { background:rgba(46,125,50,.12); color:#2e7d32; border:1px solid #2e7d32; }
   @media (prefers-color-scheme: dark) { .dir-wish { color:#66bb6a; border-color:#66bb6a; background:rgba(102,187,106,.12); } }
 
@@ -123,6 +137,12 @@
     .group td.msg { grid-column:1 / -1; grid-row:2; width:auto; }
     .del { min-height:32px; padding:4px 12px; font-size:13px; }
     .empty { padding:28px 16px; }
+
+    /* People list: name + badge on one line, email below */
+    .people tr { grid-template-columns:1fr auto; }
+    .people td.p-name { grid-column:1; grid-row:1; }
+    .people td.p-unread { grid-column:2; grid-row:1; }
+    .people td.p-email { grid-column:1 / -1; grid-row:2; width:auto; }
   }
 </style>
 </head>
@@ -163,9 +183,6 @@
     </label>
     <label class="full">Search
       <input type="search" id="q" placeholder="Message, name, email, wish…">
-    </label>
-    <label class="full">Email
-      <select id="email"><option value="">All</option></select>
     </label>
     <label>From
       <input type="date" id="from">
@@ -240,8 +257,9 @@
       $('sFiles').textContent = body.files.length;
       $('warn').textContent = bad.length ? 'Could not parse: ' + bad.join(', ') : '';
       $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
-      fillEmails();
+      fillStats();
       render();
+      prefillCompose();
     }).catch(function (err) {
       $('warn').textContent = 'Could not load messages (' + err.message + ').';
       $('updated').textContent = '';
@@ -250,28 +268,25 @@
     });
   }
 
-  function fillEmails() {
-    var sel = $('email'), current = sel.value;
-    var emails = Array.from(new Set(rows.map(function (r) { return r.email || '(no email)'; }))).sort();
-    sel.innerHTML = '<option value="">All</option>';
-    emails.forEach(function (e) {
-      var n = rows.filter(function (r) { return isMsg(r) && (r.email || '(no email)') === e; }).length;
-      var o = document.createElement('option');
-      o.value = e; o.textContent = e + ' (' + n + ')';
-      sel.appendChild(o);
-    });
-    sel.value = emails.indexOf(current) >= 0 ? current : '';
+  function fillStats() {
+    var emails = Array.from(new Set(rows.map(function (r) { return r.email || '(no email)'; })));
     $('sPeople').textContent = emails.filter(function (e) { return e !== '(no email)'; }).length;
     $('sTotal').textContent = rows.filter(isMsg).length;
     updateUnreadTotals();
   }
 
+  // The open person (details view) comes from the URL hash: #/<email>
+  function currentEmail() {
+    var h = location.hash;
+    if (h.indexOf('#/') !== 0 || h.length < 3) return '';
+    try { return decodeURIComponent(h.slice(2)); } catch (e) { return ''; }
+  }
+  function openPerson(email) { location.hash = '#/' + enc(email); }
+
   function filtered() {
     var q = $('q').value.trim().toLowerCase();
-    var email = $('email').value;
     var from = $('from').value, to = $('to').value;
     return rows.filter(function (r) {
-      if (email && (r.email || '(no email)') !== email) return false;
       var day = (r.createdAt || '').slice(0, 10);
       if (from && day < from) return false;
       if (to && day > to) return false;
@@ -331,6 +346,7 @@
     var url = API + '/' + encodeURIComponent(email) + (id ? '/' + encodeURIComponent(id) : '');
     fetch(url, { method: 'DELETE' }).then(function (res) {
       if (!res.ok && res.status !== 404) throw new Error('HTTP ' + res.status);
+      if (!id && currentEmail() === email) location.hash = '';
       load();
     }).catch(function (err) {
       btn.disabled = false;
@@ -358,101 +374,153 @@
     return e;
   }
 
-  // One card per email: header (email, name) + its messages and wishlist row, newest first.
-  // Cards are ordered by their most recent message.
+  var byDate = function (a, b) { return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0; };
+
+  // Two views: the people list (default) and one person's details (#/<email>).
   function render() {
-    var list = filtered();
-    $('sShown').textContent = list.filter(isMsg).length;
+    var email = currentEmail();
     var out = $('out');
     out.innerHTML = '';
-    if (!rows.length) { out.innerHTML = '<div class="empty">No messages yet.</div>'; return; }
-    if (!list.length) { out.innerHTML = '<div class="empty">No messages match the filters.</div>'; return; }
-
-    var groups = {};
-    list.forEach(function (r) {
-      var key = r.email || '(no email)';
-      var g = groups[key] || (groups[key] = { email: key, name: '', items: [], latest: '', msgCount: 0 });
-      if (r.name) g.name = r.name;
-      if (isMsg(r)) g.msgCount++;
-      g.items.push(r);
-      if (r.createdAt > g.latest) g.latest = r.createdAt;
-    });
-
-    Object.keys(groups).map(function (k) { return groups[k]; })
-      .sort(function (a, b) { return a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0; })
-      .forEach(function (g) {
-        var card = el('section', 'group');
-        var head = el('div', 'group-head');
-        head.appendChild(el('h2', null, g.email));
-        if (g.name) head.appendChild(el('span', 'muted', g.name));
-        head.appendChild(el('span', 'count', g.msgCount + (g.msgCount === 1 ? ' message' : ' messages')));
-        var unread = g.email !== '(no email)' ? unreadFor(g.email) : 0;
-        if (unread) {
-          head.appendChild(unreadBadge(unread + ' unread', API + '/' + enc(g.email) + '/read', 'Mark all as read', function () {
-            rows.forEach(function (r) { if (r.email === g.email) r.read = true; });
-          }));
-        }
-        var canDelete = g.email !== '(no email)';
-        if (canDelete) head.appendChild(delButton('Delete email', g.email));
-        card.appendChild(head);
-
-        var table = el('table');
-        var thead = el('thead'), hr = el('tr');
-        hr.appendChild(el('th', null, 'Date'));
-        hr.appendChild(el('th', null, 'Message'));
-        if (canDelete) hr.appendChild(el('th'));
-        thead.appendChild(hr); table.appendChild(thead);
-        var tbody = el('tbody');
-        g.items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0; })
-          .forEach(function (r) {
-            var tr = el('tr', (r.read ? '' : 'is-unread ') + (r.kind === 'wish' ? 'is-wish' : ''));
-            tr.appendChild(el('td', 'date', fmtDate(r.createdAt)));
-            var msgTd = el('td', 'msg');
-            if (r.kind === 'wish') {
-              msgTd.appendChild(el('span', 'dir dir-wish', '🎁 Wishlist'));
-              if (!r.read && canDelete && r.id) {
-                msgTd.appendChild(unreadBadge('Unread', API + '/' + enc(g.email) + '/' + enc(r.id) + '/read', 'Mark as read', function () {
-                  r.read = true;
-                }));
-              }
-              msgTd.appendChild(el('span', null, r.message));
-              tr.appendChild(msgTd);
-              if (canDelete) {
-                var wact = el('td', 'act');
-                if (r.id) wact.appendChild(delButton('Delete', g.email, r.id));
-                tr.appendChild(wact);
-              }
-              tbody.appendChild(tr);
-              return;
-            }
-            if (r.direction === 'out') {
-              msgTd.appendChild(el('span', 'dir dir-out', '↗ Sent' + (r.sendType ? ' (' + r.sendType + ')' : '')));
-            } else {
-              msgTd.appendChild(el('span', 'dir dir-in', '↘ Received'));
-              if (!r.read && r.id) {
-                msgTd.appendChild(unreadBadge('Unread', API + '/' + enc(g.email) + '/' + enc(r.id) + '/read', 'Mark as read', function () {
-                  r.read = true;
-                }));
-              }
-            }
-            msgTd.appendChild(el('span', null, r.message));
-            tr.appendChild(msgTd);
-            if (canDelete) {
-              var act = el('td', 'act');
-              if (r.id) act.appendChild(delButton('Delete', g.email, r.id));
-              tr.appendChild(act);
-            }
-            tbody.appendChild(tr);
-          });
-        table.appendChild(tbody);
-        card.appendChild(table);
-        out.appendChild(card);
-      });
+    if (!rows.length) { $('sShown').textContent = 0; out.innerHTML = '<div class="empty">No messages yet.</div>'; return; }
+    if (email) renderDetail(out, email); else renderList(out);
   }
 
+  // People list: name, email (link to details) and unread count. People with
+  // a message matching the filters are shown, most recent activity first.
+  function renderList(out) {
+    var list = filtered();
+    $('sShown').textContent = list.filter(isMsg).length;
+    if (!list.length) { out.innerHTML = '<div class="empty">No messages match the filters.</div>'; return; }
+
+    var people = {};
+    list.forEach(function (r) {
+      var key = r.email || '(no email)';
+      var p = people[key] || (people[key] = { email: key, name: '', latest: '' });
+      if (r.name) p.name = r.name;
+      if (r.createdAt > p.latest) p.latest = r.createdAt;
+    });
+
+    var card = el('section', 'group');
+    var table = el('table', 'people');
+    var thead = el('thead'), hr = el('tr');
+    hr.appendChild(el('th', null, 'Name'));
+    hr.appendChild(el('th', null, 'Email'));
+    hr.appendChild(el('th'));
+    thead.appendChild(hr); table.appendChild(thead);
+    var tbody = el('tbody');
+    Object.keys(people).map(function (k) { return people[k]; })
+      .sort(function (a, b) { return a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0; })
+      .forEach(function (p) {
+        var unread = p.email !== '(no email)' ? unreadFor(p.email) : 0;
+        var tr = el('tr', unread ? 'has-unread' : null);
+        tr.appendChild(el('td', 'p-name', p.name || '—'));
+        var emailTd = el('td', 'p-email');
+        var a = el('a', null, p.email);
+        a.href = '#/' + enc(p.email);
+        emailTd.appendChild(a);
+        tr.appendChild(emailTd);
+        var uTd = el('td', 'p-unread');
+        if (unread) uTd.appendChild(el('span', 'unread plain', unread + ' unread'));
+        tr.appendChild(uTd);
+        tr.onclick = function (e) { if (e.target.tagName !== 'A') openPerson(p.email); };
+        tbody.appendChild(tr);
+      });
+    table.appendChild(tbody);
+    card.appendChild(table);
+    out.appendChild(card);
+  }
+
+  // One person's details: header (email, name, unread, delete) + all their
+  // messages and wishlist items, newest first.
+  function renderDetail(out, email) {
+    var back = el('a', 'back', '← All people');
+    back.href = '#';
+    out.appendChild(back);
+
+    var all = rows.filter(function (r) { return (r.email || '(no email)') === email; });
+    if (!all.length) {
+      out.appendChild(el('div', 'empty', 'No messages for ' + email + '.'));
+      $('sShown').textContent = 0;
+      return;
+    }
+    var items = filtered().filter(function (r) { return (r.email || '(no email)') === email; });
+    $('sShown').textContent = items.filter(isMsg).length;
+    var name = '';
+    all.forEach(function (r) { if (r.name) name = r.name; });
+    var msgCount = all.filter(isMsg).length;
+
+    var card = el('section', 'group');
+    var head = el('div', 'group-head');
+    head.appendChild(el('h2', null, email));
+    if (name) head.appendChild(el('span', 'muted', name));
+    head.appendChild(el('span', 'count', msgCount + (msgCount === 1 ? ' message' : ' messages')));
+    var unread = email !== '(no email)' ? unreadFor(email) : 0;
+    if (unread) {
+      head.appendChild(unreadBadge(unread + ' unread', API + '/' + enc(email) + '/read', 'Mark all as read', function () {
+        rows.forEach(function (r) { if (r.email === email) r.read = true; });
+      }));
+    }
+    var canDelete = email !== '(no email)';
+    if (canDelete) head.appendChild(delButton('Delete email', email));
+    card.appendChild(head);
+
+    if (!items.length) {
+      card.appendChild(el('div', 'empty', 'No messages match the filters.'));
+      out.appendChild(card);
+      return;
+    }
+
+    var table = el('table');
+    var thead = el('thead'), hr = el('tr');
+    hr.appendChild(el('th', null, 'Date'));
+    hr.appendChild(el('th', null, 'Message'));
+    if (canDelete) hr.appendChild(el('th'));
+    thead.appendChild(hr); table.appendChild(thead);
+    var tbody = el('tbody');
+    items.sort(byDate).forEach(function (r) {
+      var tr = el('tr', (r.read ? '' : 'is-unread ') + (r.kind === 'wish' ? 'is-wish' : ''));
+      tr.appendChild(el('td', 'date', fmtDate(r.createdAt)));
+      var msgTd = el('td', 'msg');
+      if (r.kind === 'wish') {
+        msgTd.appendChild(el('span', 'dir dir-wish', '🎁 Wishlist'));
+      } else if (r.direction === 'out') {
+        msgTd.appendChild(el('span', 'dir dir-out', '↗ Sent' + (r.sendType ? ' (' + r.sendType + ')' : '')));
+      } else {
+        msgTd.appendChild(el('span', 'dir dir-in', '↘ Received'));
+      }
+      if (!r.read && canDelete && r.id) {
+        msgTd.appendChild(unreadBadge('Unread', API + '/' + enc(email) + '/' + enc(r.id) + '/read', 'Mark as read', function () {
+          r.read = true;
+        }));
+      }
+      msgTd.appendChild(el('span', null, r.message));
+      tr.appendChild(msgTd);
+      if (canDelete) {
+        var act = el('td', 'act');
+        if (r.id) act.appendChild(delButton('Delete', email, r.id));
+        tr.appendChild(act);
+      }
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    card.appendChild(table);
+    out.appendChild(card);
+  }
+
+  // Opening someone prefills the compose form with their details (if empty).
+  function prefillCompose() {
+    var email = currentEmail();
+    if (!email || email === '(no email)') return;
+    var name = '';
+    rows.forEach(function (r) { if (r.email === email && r.name) name = r.name; });
+    if (!$('sEmail').value) $('sEmail').value = email;
+    if (!$('sName').value && name) $('sName').value = name;
+  }
+
+  window.addEventListener('hashchange', function () { render(); prefillCompose(); window.scrollTo(0, 0); });
   $('refresh').onclick = load;
-  ['q', 'email', 'from', 'to'].forEach(function (id) { $(id).addEventListener('input', render); });
-  $('reset').onclick = function () { $('q').value = ''; $('email').value = ''; $('from').value = ''; $('to').value = ''; render(); };
+  ['q', 'from', 'to'].forEach(function (id) { $(id).addEventListener('input', render); });
+  $('reset').onclick = function () { $('q').value = ''; $('from').value = ''; $('to').value = ''; render(); };
 
   load();
 })();
