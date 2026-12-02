@@ -16,3 +16,9 @@ export async function update(req, res) {
   });
   res.json({ ok: true, ...wishlist });
 }
+
+// POST /api/wishlist/:email/read  -> mark the wishlist change as seen
+export async function markRead(req, res) {
+  const counts = await messageService.markRead(req.params.email, { wishlist: true });
+  res.json({ ok: true, ...counts });
+}

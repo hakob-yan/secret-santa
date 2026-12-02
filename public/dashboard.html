@@ -27,7 +27,6 @@
   .group { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:0 0 14px; overflow:hidden; }
   .group-head { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; padding:12px 14px; border-bottom:1px solid var(--line); }
   .group-head h2 { margin:0; font-size:16px; }
-  .group-head .wish { flex-basis:100%; }
   .group table { border:0; border-radius:0; }
   .count { font-size:12px; color:#fff; background:var(--accent); border-radius:999px; padding:1px 8px; font-weight:600; }
   table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
@@ -63,6 +62,21 @@
   .dir-out { background:rgba(198,40,40,.12); color:var(--accent); border:1px solid var(--accent); }
   .dir-in { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
   .sp { display:block; }
+  .dir-wish { background:rgba(46,125,50,.12); color:#2e7d32; border:1px solid #2e7d32; }
+  @media (prefers-color-scheme: dark) { .dir-wish { color:#66bb6a; border-color:#66bb6a; background:rgba(102,187,106,.12); } }
+
+  /* ---------- Unread badges ---------- */
+  .unread { display:inline-flex; align-items:center; gap:4px; padding:1px 4px 1px 8px; border-radius:999px; background:#1565c0; color:#fff; font-size:11px; font-weight:700; vertical-align:middle; white-space:nowrap; }
+  @media (prefers-color-scheme: dark) { .unread { background:#42a5f5; color:#0d1b2a; } }
+  .unread .x { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; min-height:0; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.25); color:inherit; font-size:11px; line-height:1; cursor:pointer; }
+  .unread .x:hover { background:rgba(255,255,255,.5); }
+  .unread .x:disabled { opacity:.5; cursor:default; }
+  .msg .unread { margin:0 8px 2px 0; }
+  h1 .unread { font-size:13px; padding:2px 10px; margin-left:6px; }
+  tr.is-unread td { background:rgba(21,101,192,.06); }
+  tr.is-unread td.msg > span:last-child { font-weight:600; }
+  .stat.has-unread b { color:#1565c0; }
+  @media (prefers-color-scheme: dark) { .stat.has-unread b { color:#42a5f5; } }
 
   /* ---------- Mobile ---------- */
   @media (max-width: 640px) {
@@ -114,7 +128,7 @@
 </head>
 <body>
 <header>
-  <h1>🎅 Secret Santa — Messages</h1>
+  <h1>🎅 Secret Santa — Messages <span class="unread" id="hUnread" hidden></span></h1>
   <span class="muted" id="updated">Loading…</span>
 </header>
 <main>
@@ -165,6 +179,7 @@
   </div>
 
   <div class="stats">
+    <div class="stat" id="sUnreadBox"><span class="muted">Unread</span><b id="sUnread">0</b></div>
     <div class="stat"><span class="muted">Messages shown</span><b id="sShown">0</b></div>
     <div class="stat"><span class="muted">Total messages</span><b id="sTotal">0</b></div>
     <div class="stat"><span class="muted">People (emails)</span><b id="sPeople">0</b></div>
@@ -180,25 +195,32 @@
   // API base: SERVER_URL from js/config.js (generated from .env), same origin if empty
   var API = (window.SANTA_SERVER_URL || '') + '/api/messages';
 (function () {
-  var rows = [];           // flat list: { email, name, wish[], message, createdAt, file }
+  // flat list: { kind:'msg'|'wish', email, name, message, createdAt, file, read }
+  // Each wishlist item is a normal message marked kind:'wishlist', shown in the
+  // stack with the other messages.
+  var rows = [];
+  var isMsg = function (r) { return r.kind === 'msg'; };
   var $ = function (id) { return document.getElementById(id); };
 
   // Turn one JSON file into message rows. Supports both formats:
-  //  new: { email, name, wish, messages: [{ id, createdAt, message }] }
-  //  old: { id, createdAt, name, wish, message }
+  //  new: { email, name, messages: [{ id, createdAt, message, kind?, direction?, read? }] }
+  //  old: { id, createdAt, name, message }
   function toRows(data, file) {
     if (!data || typeof data !== 'object') return [];
-    var base = { email: data.email || '', name: data.name || '', wish: Array.isArray(data.wish) ? data.wish : [], file: file };
+    var base = { kind: 'msg', email: data.email || '', name: data.name || '', file: file };
     if (Array.isArray(data.messages)) {
       return data.messages.map(function (m) {
         return Object.assign({}, base, {
+          kind: m.kind === 'wishlist' ? 'wish' : 'msg',
           id: m.id || '', message: String(m.message || ''), createdAt: m.createdAt || '',
-          direction: m.direction === 'out' ? 'out' : 'in', sendType: m.sendType || ''
+          direction: m.direction === 'out' ? 'out' : 'in', sendType: m.sendType || '',
+          // Only received messages can be unread; missing flag = unread
+          read: m.direction === 'out' || m.read === true
         });
       });
     }
     if (typeof data.message === 'string') {
-      return [Object.assign({}, base, { id: '', message: data.message, createdAt: data.createdAt || '', direction: 'in', sendType: '' })];
+      return [Object.assign({}, base, { id: '', message: data.message, createdAt: data.createdAt || '', direction: 'in', sendType: '', read: true })];
     }
     return [];
   }
@@ -233,14 +255,15 @@
     var emails = Array.from(new Set(rows.map(function (r) { return r.email || '(no email)'; }))).sort();
     sel.innerHTML = '<option value="">All</option>';
     emails.forEach(function (e) {
-      var n = rows.filter(function (r) { return (r.email || '(no email)') === e; }).length;
+      var n = rows.filter(function (r) { return isMsg(r) && (r.email || '(no email)') === e; }).length;
       var o = document.createElement('option');
       o.value = e; o.textContent = e + ' (' + n + ')';
       sel.appendChild(o);
     });
     sel.value = emails.indexOf(current) >= 0 ? current : '';
     $('sPeople').textContent = emails.filter(function (e) { return e !== '(no email)'; }).length;
-    $('sTotal').textContent = rows.length;
+    $('sTotal').textContent = rows.filter(isMsg).length;
+    updateUnreadTotals();
   }
 
   function filtered() {
@@ -253,12 +276,52 @@
       if (from && day < from) return false;
       if (to && day > to) return false;
       if (q) {
-        var hay = [r.message, r.name, r.email, r.wish.join(' ')].join(' ').toLowerCase();
+        var hay = [r.message, r.name, r.email].join(' ').toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
     });
   }
+
+  // ---------- Unread ----------
+  function unreadFor(email) {
+    return rows.filter(function (r) { return r.email === email && !r.read; }).length;
+  }
+
+  function updateUnreadTotals() {
+    var total = rows.filter(function (r) { return !r.read; }).length;
+    $('sUnread').textContent = total;
+    $('sUnreadBox').classList.toggle('has-unread', total > 0);
+    var h = $('hUnread');
+    h.hidden = !total;
+    h.textContent = total + ' unread';
+    document.title = (total ? '(' + total + ') ' : '') + 'Secret Santa — Messages';
+  }
+
+  // Badge "<label> ✕"; clicking ✕ POSTs to url, applies the change locally and re-renders.
+  function unreadBadge(label, url, title, apply) {
+    var badge = el('span', 'unread', label);
+    var x = el('button', 'x', '✕');
+    x.type = 'button';
+    x.title = title;
+    x.setAttribute('aria-label', title);
+    x.onclick = function () {
+      x.disabled = true;
+      fetch(url, { method: 'POST' }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        apply();
+        updateUnreadTotals();
+        render();
+      }).catch(function (err) {
+        x.disabled = false;
+        alert('Could not mark as read (' + err.message + ').');
+      });
+    };
+    badge.appendChild(x);
+    return badge;
+  }
+
+  var enc = encodeURIComponent;
 
   // Delete an email (id omitted) or one message, then reload
   function remove(email, id, btn) {
@@ -295,11 +358,11 @@
     return e;
   }
 
-  // One card per email: header (email, name, wishlist) + its messages, newest first.
+  // One card per email: header (email, name) + its messages and wishlist row, newest first.
   // Cards are ordered by their most recent message.
   function render() {
     var list = filtered();
-    $('sShown').textContent = list.length;
+    $('sShown').textContent = list.filter(isMsg).length;
     var out = $('out');
     out.innerHTML = '';
     if (!rows.length) { out.innerHTML = '<div class="empty">No messages yet.</div>'; return; }
@@ -308,9 +371,9 @@
     var groups = {};
     list.forEach(function (r) {
       var key = r.email || '(no email)';
-      var g = groups[key] || (groups[key] = { email: key, name: '', wish: [], items: [], latest: '' });
+      var g = groups[key] || (groups[key] = { email: key, name: '', items: [], latest: '', msgCount: 0 });
       if (r.name) g.name = r.name;
-      if (r.wish.length) g.wish = r.wish;
+      if (isMsg(r)) g.msgCount++;
       g.items.push(r);
       if (r.createdAt > g.latest) g.latest = r.createdAt;
     });
@@ -322,15 +385,15 @@
         var head = el('div', 'group-head');
         head.appendChild(el('h2', null, g.email));
         if (g.name) head.appendChild(el('span', 'muted', g.name));
-        head.appendChild(el('span', 'count', g.items.length + (g.items.length === 1 ? ' message' : ' messages')));
-        var wish = el('div', 'wish');
-        if (g.wish.length) {
-          wish.appendChild(el('span', 'muted', 'Wishlist: '));
-          g.wish.forEach(function (x) { wish.appendChild(el('span', 'chip', x)); });
-          head.appendChild(wish);
+        head.appendChild(el('span', 'count', g.msgCount + (g.msgCount === 1 ? ' message' : ' messages')));
+        var unread = g.email !== '(no email)' ? unreadFor(g.email) : 0;
+        if (unread) {
+          head.appendChild(unreadBadge(unread + ' unread', API + '/' + enc(g.email) + '/read', 'Mark all as read', function () {
+            rows.forEach(function (r) { if (r.email === g.email) r.read = true; });
+          }));
         }
         var canDelete = g.email !== '(no email)';
-        if (canDelete) head.insertBefore(delButton('Delete email', g.email), wish.parentNode ? wish : null);
+        if (canDelete) head.appendChild(delButton('Delete email', g.email));
         card.appendChild(head);
 
         var table = el('table');
@@ -342,13 +405,35 @@
         var tbody = el('tbody');
         g.items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0; })
           .forEach(function (r) {
-            var tr = el('tr');
+            var tr = el('tr', (r.read ? '' : 'is-unread ') + (r.kind === 'wish' ? 'is-wish' : ''));
             tr.appendChild(el('td', 'date', fmtDate(r.createdAt)));
             var msgTd = el('td', 'msg');
+            if (r.kind === 'wish') {
+              msgTd.appendChild(el('span', 'dir dir-wish', '🎁 Wishlist'));
+              if (!r.read && canDelete && r.id) {
+                msgTd.appendChild(unreadBadge('Unread', API + '/' + enc(g.email) + '/' + enc(r.id) + '/read', 'Mark as read', function () {
+                  r.read = true;
+                }));
+              }
+              msgTd.appendChild(el('span', null, r.message));
+              tr.appendChild(msgTd);
+              if (canDelete) {
+                var wact = el('td', 'act');
+                if (r.id) wact.appendChild(delButton('Delete', g.email, r.id));
+                tr.appendChild(wact);
+              }
+              tbody.appendChild(tr);
+              return;
+            }
             if (r.direction === 'out') {
               msgTd.appendChild(el('span', 'dir dir-out', '↗ Sent' + (r.sendType ? ' (' + r.sendType + ')' : '')));
             } else {
               msgTd.appendChild(el('span', 'dir dir-in', '↘ Received'));
+              if (!r.read && r.id) {
+                msgTd.appendChild(unreadBadge('Unread', API + '/' + enc(g.email) + '/' + enc(r.id) + '/read', 'Mark as read', function () {
+                  r.read = true;
+                }));
+              }
             }
             msgTd.appendChild(el('span', null, r.message));
             tr.appendChild(msgTd);

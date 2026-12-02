@@ -39,3 +39,15 @@ export async function removeMessage(req, res) {
   await messageService.deleteMessage(req.params.email, req.params.id);
   res.json({ ok: true });
 }
+
+// POST /api/messages/:email/read  -> mark every received message + wishlist read
+export async function markAllRead(req, res) {
+  const counts = await messageService.markRead(req.params.email, { all: true });
+  res.json({ ok: true, ...counts });
+}
+
+// POST /api/messages/:email/:id/read  -> mark one message read
+export async function markMessageRead(req, res) {
+  const counts = await messageService.markRead(req.params.email, { id: req.params.id });
+  res.json({ ok: true, ...counts });
+}
