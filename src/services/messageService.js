@@ -33,6 +33,8 @@ const currentWish = (data) => (data.messages || []).filter(isWishlist).map((m) =
 function syncCounts(data) {
   migrateLegacyWish(data);
   const incoming = (data.messages || []).filter(isIncoming);
+  // Older received entries have no `read` flag; store it explicitly.
+  incoming.forEach((m) => { if (typeof m.read !== 'boolean') m.read = false; });
   const unreadMessages = incoming.filter((m) => m.read !== true).length;
   data.unreadCount = unreadMessages;
   data.readCount = incoming.length - unreadMessages;
